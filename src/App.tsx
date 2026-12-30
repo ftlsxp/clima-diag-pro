@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   ClipboardList,
   Compass,
+  Cpu,
   Gauge,
   Moon,
   Radio,
@@ -18,10 +19,13 @@ import {
   REFRIGERANT_OPTIONS,
 } from './data/blocks';
 import { CARDS_BY_ID } from './data/cards';
+import { BUNDLED_MODELS } from './data/models';
 import { CardDetailView } from './components/cards/CardDetailView';
 import { CardsLibrary } from './components/cards/CardsLibrary';
 import { BenchSuite } from './components/bench/BenchSuite';
 import { ErrorCodesView } from './components/codes/ErrorCodesView';
+import { ModelQuickSearch } from './components/models/ModelQuickSearch';
+import { ModelsCatalogView } from './components/models/ModelsCatalogView';
 import { ReportStudio } from './components/report/ReportStudio';
 import { SettingsHistoryView } from './components/settings/SettingsHistoryView';
 import { TriageWizard } from './components/triage/TriageWizard';
@@ -30,6 +34,7 @@ import type {
   BenchContext,
   CalculatorKind,
   DiagnosticCard,
+  EquipmentModelSpec,
   EquipmentType,
   MeasuredReading,
   RefrigerantType,
@@ -39,10 +44,15 @@ import type {
   TriageResult,
 } from './types/hvac';
 import {
+  loadCustomModels,
   loadProfile,
   loadReports,
   loadServices,
+  loadSyncedModels,
   loadTheme,
+  mergeModelCatalog,
+  saveCustomModels,
+  saveSyncedModels,
   saveProfile,
   saveReports,
   saveServices,
@@ -96,6 +106,16 @@ export function App() {
   const [benchSubTab, setBenchSubTab] = useState<CalculatorKind>('trava30s');
   const [selectedCard, setSelectedCard] = useState<DiagnosticCard | null>(null);
   const [clientFullscreen, setClientFullscreen] = useState(false);
+
+  const [syncedModels, setSyncedModels] = useState<EquipmentModelSpec[]>(() => loadSyncedModels());
+  const [customModels, setCustomModels] = useState<EquipmentModelSpec[]>(() => loadCustomModels());
+  const catalogModels = useMemo(
+    () => mergeModelCatalog(BUNDLED_MODELS, syncedModels, customModels),
+    [syncedModels, customModels]
+  );
+  const [selectedModel, setSelectedModel] = useState<EquipmentModelSpec | null>(null);
+  const [catalogInitialQuery, setCatalogInitialQuery] = useState('');
+  const [catalogOpenCreator, setCatalogOpenCreator] = useState(false);
 
   const [context, setContext] = useState<BenchContext>({
     equipmentType: 'split-inverter',
@@ -264,11 +284,62 @@ export function App() {
     }
   };
 
+  const handleApplyModel = (spec: EquipmentModelSpec) => {
+    setSelectedModel(spec);
+    setContext({
+      equipmentType: spec.equipmentType,
+      brand: spec.brand,
+      btu: spec.btu,
+      refrigerant: spec.refrigerant,
+      modelCode: spec.modelCode,
+    });
+    setActiveReport((prev) => {
+      const first = prev.units[0];
+      if (!first) return prev;
+      const updatedFirst = {
+        ...first,
+        equipmentType: spec.equipmentType,
+        brand: spec.brand,
+        btu: spec.btu,
+        refrigerant: spec.refrigerant,
+        modelCode: spec.modelCode,
+      };
+      return {
+        ...prev,
+        units: [updatedFirst, ...prev.units.slice(1)],
+      };
+    });
+  };
+
+  const handleSaveCustomModel = (spec: EquipmentModelSpec) => {
+    setCustomModels((prev) => {
+      const filtered = prev.filter((m) => m.id !== spec.id && m.modelCode !== spec.modelCode);
+      const next = [spec, ...filtered];
+      saveCustomModels(next);
+      return next;
+    });
+  };
+
+  const handleDeleteCustomModel = (id: string) => {
+    setCustomModels((prev) => {
+      const next = prev.filter((m) => m.id !== id);
+      saveCustomModels(next);
+      return next;
+    });
+    if (selectedModel?.id === id) setSelectedModel(null);
+  };
+
+  const handleSyncFromGitHub = (remoteModels: EquipmentModelSpec[]) => {
+    setSyncedModels(remoteModels);
+    saveSyncedModels(remoteModels);
+  };
+
   const navItems: Array<{ id: AppTab; label: string; icon: React.ReactNode }> = [
     { id: 'fichas', label: 'Fichas', icon: <BookOpen className="h-4 w-4" /> },
     { id: 'triagem', label: 'Triagem', icon: <Compass className="h-4 w-4" /> },
     { id: 'aferir', label: 'Aferir Vivo', icon: <Gauge className="h-4 w-4" /> },
     { id: 'codigos', label: 'Códigos & LED', icon: <Radio className="h-4 w-4" /> },
+    { id: 'modelos', label: 'Modelos', icon: <Cpu className="h-4 w-4" /> },
     { id: 'laudo', label: 'Ganhos & Laudo', icon: <ClipboardList className="h-4 w-4" /> },
     { id: 'ajustes', label: 'Histórico & Ajustes', icon: <Settings className="h-4 w-4" /> },
   ];
@@ -281,7 +352,11 @@ export function App() {
           <aside className="no-print hidden w-64 shrink-0 flex-col justify-between border-r border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-[#0b1930]">
             <div>
               <div className="flex items-center gap-2.5 border-b border-slate-200 pb-4 dark:border-slate-800">
-                <img src="/icon-192.svg" alt="ClimaDiag PRO" className="h-9 w-9 rounded-xl" />
+                <img
+                  src={`${import.meta.env.BASE_URL}icon-192.svg`}
+                  alt="ClimaDiag PRO"
+                  className="h-9 w-9 rounded-xl"
+                />
                 <div>
                   <div className="text-sm font-black tracking-tight text-slate-900 dark:text-white">
                     ClimaDiag PRO
@@ -362,84 +437,105 @@ export function App() {
           {/* Top Context Bar */}
           {!clientFullscreen && (
             <header className="no-print sticky top-0 z-20 border-b border-slate-200 bg-white/90 px-4 py-2.5 backdrop-blur dark:border-slate-800 dark:bg-[#0b1930]/90">
-              <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 lg:hidden">
-                  <img src="/icon-192.svg" alt="ClimaDiag PRO" className="h-7 w-7 rounded-lg" />
-                  <span className="text-sm font-black">ClimaDiag PRO</span>
+              <div className="mx-auto max-w-6xl space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 lg:hidden">
+                    <img
+                      src={`${import.meta.env.BASE_URL}icon-192.svg`}
+                      alt="ClimaDiag PRO"
+                      className="h-7 w-7 rounded-lg"
+                    />
+                    <span className="text-sm font-black">ClimaDiag PRO</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <select
+                      value={context.equipmentType}
+                      onChange={(e) =>
+                        setContext((c) => ({ ...c, equipmentType: e.target.value as EquipmentType }))
+                      }
+                      aria-label="Tipo de equipamento"
+                      className="rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 text-xs font-bold dark:border-slate-700 dark:bg-slate-950"
+                    >
+                      {Object.entries(EQUIPMENT_LABELS).map(([k, l]) => (
+                        <option key={k} value={k}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={context.brand}
+                      onChange={(e) => setContext((c) => ({ ...c, brand: e.target.value }))}
+                      aria-label="Marca"
+                      className="rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 text-xs font-bold dark:border-slate-700 dark:bg-slate-950"
+                    >
+                      {BRAND_OPTIONS.map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={context.btu}
+                      onChange={(e) => setContext((c) => ({ ...c, btu: e.target.value }))}
+                      aria-label="Capacidade BTU"
+                      className="rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 text-xs font-bold dark:border-slate-700 dark:bg-slate-950"
+                    >
+                      {BTU_OPTIONS.map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={context.refrigerant}
+                      onChange={(e) =>
+                        setContext((c) => ({ ...c, refrigerant: e.target.value as RefrigerantType }))
+                      }
+                      aria-label="Fluido refrigerante"
+                      className="rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 font-mono text-xs font-bold dark:border-slate-700 dark:bg-slate-950"
+                    >
+                      {REFRIGERANT_OPTIONS.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex items-center gap-2 lg:hidden">
+                    <button
+                      type="button"
+                      onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+                      className="rounded-lg border border-slate-300 p-1.5 dark:border-slate-700"
+                      aria-label="Alternar tema"
+                    >
+                      {theme === 'dark' ? (
+                        <Sun className="h-4 w-4 text-amber-400" />
+                      ) : (
+                        <Moon className="h-4 w-4 text-cyan-600" />
+                      )}
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <select
-                    value={context.equipmentType}
-                    onChange={(e) =>
-                      setContext((c) => ({ ...c, equipmentType: e.target.value as EquipmentType }))
-                    }
-                    aria-label="Tipo de equipamento"
-                    className="rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 text-xs font-bold dark:border-slate-700 dark:bg-slate-950"
-                  >
-                    {Object.entries(EQUIPMENT_LABELS).map(([k, l]) => (
-                      <option key={k} value={k}>
-                        {l}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={context.brand}
-                    onChange={(e) => setContext((c) => ({ ...c, brand: e.target.value }))}
-                    aria-label="Marca"
-                    className="rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 text-xs font-bold dark:border-slate-700 dark:bg-slate-950"
-                  >
-                    {BRAND_OPTIONS.map((b) => (
-                      <option key={b} value={b}>
-                        {b}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={context.btu}
-                    onChange={(e) => setContext((c) => ({ ...c, btu: e.target.value }))}
-                    aria-label="Capacidade BTU"
-                    className="rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 text-xs font-bold dark:border-slate-700 dark:bg-slate-950"
-                  >
-                    {BTU_OPTIONS.map((b) => (
-                      <option key={b} value={b}>
-                        {b}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={context.refrigerant}
-                    onChange={(e) =>
-                      setContext((c) => ({ ...c, refrigerant: e.target.value as RefrigerantType }))
-                    }
-                    aria-label="Fluido refrigerante"
-                    className="rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 font-mono text-xs font-bold dark:border-slate-700 dark:bg-slate-950"
-                  >
-                    {REFRIGERANT_OPTIONS.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="flex items-center gap-2 lg:hidden">
-                  <button
-                    type="button"
-                    onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-                    className="rounded-lg border border-slate-300 p-1.5 dark:border-slate-700"
-                    aria-label="Alternar tema"
-                  >
-                    {theme === 'dark' ? (
-                      <Sun className="h-4 w-4 text-amber-400" />
-                    ) : (
-                      <Moon className="h-4 w-4 text-cyan-600" />
-                    )}
-                  </button>
-                </div>
+                <ModelQuickSearch
+                  models={catalogModels}
+                  activeModel={selectedModel}
+                  onSelectModel={handleApplyModel}
+                  onClearModel={() => {
+                    setSelectedModel(null);
+                    setContext((c) => ({ ...c, modelCode: undefined }));
+                  }}
+                  onOpenCatalog={(initialQuery = '', openCreator = false) => {
+                    setCatalogInitialQuery(initialQuery);
+                    setCatalogOpenCreator(openCreator);
+                    setActiveTab('modelos');
+                  }}
+                />
               </div>
             </header>
           )}
@@ -490,6 +586,19 @@ export function App() {
                   setActiveTab('fichas');
                 }}
                 onAddReading={appendReadingToActiveUnit}
+              />
+            )}
+
+            {activeTab === 'modelos' && (
+              <ModelsCatalogView
+                models={catalogModels}
+                activeModelCode={selectedModel?.modelCode}
+                initialQuery={catalogInitialQuery}
+                initialOpenCreator={catalogOpenCreator}
+                onApplyModel={handleApplyModel}
+                onSaveCustomModel={handleSaveCustomModel}
+                onDeleteCustomModel={handleDeleteCustomModel}
+                onSyncFromGitHub={handleSyncFromGitHub}
               />
             )}
 
@@ -544,7 +653,9 @@ export function App() {
       {/* Mobile Bottom Tab Bar */}
       {!clientFullscreen && (
         <nav className="no-print fixed bottom-0 left-0 right-0 z-30 grid grid-cols-6 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-[#0b1930]/95">
-          {navItems.map((item) => {
+          {navItems
+            .filter((item) => item.id !== 'modelos')
+            .map((item) => {
             const active = activeTab === item.id;
             return (
               <button

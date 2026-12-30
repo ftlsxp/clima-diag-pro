@@ -1,4 +1,4 @@
-const CACHE_NAME = 'climadiag-pro-v3';
+const CACHE_NAME = 'climadiag-pro-v4';
 const getScopedUrl = (relPath) => new URL(relPath, self.registration.scope).toString();
 const PRECACHE_PATHS = [
   './',

@@ -169,6 +169,7 @@ export interface ReportUnit {
   brand: string;
   btu: string;
   refrigerant: RefrigerantType;
+  modelCode?: string;
   location: string;
   symptom: string;
   confirmedCause: string;
@@ -219,6 +220,46 @@ export interface BenchContext {
   brand: string;
   btu: string;
   refrigerant: RefrigerantType;
+  modelCode?: string;
+}
+
+export interface EquipmentModelSpec {
+  id: string;
+  brand: string;
+  series: string;
+  modelCode: string;
+  indoorCode?: string;
+  outdoorCode?: string;
+  aliases?: string[];
+  equipmentType: EquipmentType;
+  cycle: 'Frio' | 'Quente/Frio';
+  btu: string;
+  voltage: string;
+  powerFeed: 'Evaporadora' | 'Condensadora' | 'Consultar etiqueta';
+  refrigerant: RefrigerantType;
+  factoryChargeGrams?: number;
+  factoryChargeRange?: string;
+  prechargedLengthM: number;
+  extraChargeGPerM: number;
+  liquidPipe: string;
+  suctionPipe: string;
+  minPipeLengthM: number;
+  maxPipeLengthM: number;
+  maxElevationM: number;
+  recommendedBreakerA: string;
+  interconnectCable: string;
+  nominalCurrentA?: string;
+  indoorFanMotor:
+    | 'BLDC (5 fios DC)'
+    | 'AC / PG (3 fios + Hall)'
+    | 'AC (Capacitor)'
+    | 'Consultar placa';
+  ntcProfileHint: string;
+  notes?: string;
+  manualUrl?: string;
+  sourceLabel: string;
+  verified: boolean;
+  isCustom?: boolean;
 }
 
 export type AppTab =
@@ -226,6 +267,7 @@ export type AppTab =
   | 'triagem'
   | 'aferir'
   | 'codigos'
+  | 'modelos'
   | 'laudo'
   | 'ajustes';
 

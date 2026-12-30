@@ -1,11 +1,19 @@
 import { DEFAULT_SERVICES } from '../data/defaultServices';
-import type { ServiceCatalogItem, ServiceReport, TechProfile } from '../types/hvac';
+import { normalizeModelCode } from '../data/models';
+import type {
+  EquipmentModelSpec,
+  ServiceCatalogItem,
+  ServiceReport,
+  TechProfile,
+} from '../types/hvac';
 
 const KEYS = {
   profile: 'climadiag_profile_v1',
   services: 'climadiag_services_v1',
   reports: 'climadiag_reports_v1',
   theme: 'climadiag_theme_v1',
+  customModels: 'climadiag_custom_models_v1',
+  syncedModels: 'climadiag_synced_models_v1',
 } as const;
 
 export const DEFAULT_PROFILE: TechProfile = {
@@ -70,12 +78,51 @@ export function saveTheme(theme: 'dark' | 'light'): void {
   localStorage.setItem(KEYS.theme, theme);
 }
 
+export function loadCustomModels(): EquipmentModelSpec[] {
+  if (typeof localStorage === 'undefined') return [];
+  return safeParse<EquipmentModelSpec[]>(localStorage.getItem(KEYS.customModels), []);
+}
+
+export function saveCustomModels(models: EquipmentModelSpec[]): void {
+  if (typeof localStorage === 'undefined') return;
+  localStorage.setItem(KEYS.customModels, JSON.stringify(models));
+}
+
+export function loadSyncedModels(): EquipmentModelSpec[] {
+  if (typeof localStorage === 'undefined') return [];
+  return safeParse<EquipmentModelSpec[]>(localStorage.getItem(KEYS.syncedModels), []);
+}
+
+export function saveSyncedModels(models: EquipmentModelSpec[]): void {
+  if (typeof localStorage === 'undefined') return;
+  localStorage.setItem(KEYS.syncedModels, JSON.stringify(models));
+}
+
+export function mergeModelCatalog(
+  bundled: EquipmentModelSpec[],
+  synced: EquipmentModelSpec[],
+  custom: EquipmentModelSpec[]
+): EquipmentModelSpec[] {
+  const byCode = new Map<string, EquipmentModelSpec>();
+  for (const m of bundled) {
+    byCode.set(normalizeModelCode(m.modelCode), m);
+  }
+  for (const m of synced) {
+    byCode.set(normalizeModelCode(m.modelCode), m);
+  }
+  for (const m of custom) {
+    byCode.set(normalizeModelCode(m.modelCode), { ...m, isCustom: true });
+  }
+  return Array.from(byCode.values());
+}
+
 export interface BackupBundle {
   version: number;
   exportedAt: string;
   profile: TechProfile;
   services: ServiceCatalogItem[];
   reports: ServiceReport[];
+  customModels?: EquipmentModelSpec[];
 }
 
 export function exportAllBackupJson(): string {
@@ -85,6 +132,7 @@ export function exportAllBackupJson(): string {
     profile: loadProfile(),
     services: loadServices(),
     reports: loadReports(),
+    customModels: loadCustomModels(),
   };
   return JSON.stringify(bundle, null, 2);
 }
@@ -98,6 +146,9 @@ export function importAllBackupJson(jsonText: string): { ok: boolean; message: s
     saveProfile({ ...DEFAULT_PROFILE, ...parsed.profile });
     if (Array.isArray(parsed.services) && parsed.services.length > 0) {
       saveServices(parsed.services);
+    }
+    if (Array.isArray(parsed.customModels)) {
+      saveCustomModels(parsed.customModels);
     }
     saveReports(parsed.reports);
     return {

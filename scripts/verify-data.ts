@@ -1,9 +1,16 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { DIAGNOSTIC_BLOCKS } from '../src/data/blocks';
+import {
+  BRAND_OPTIONS,
+  BTU_OPTIONS,
+  DIAGNOSTIC_BLOCKS,
+  EQUIPMENT_LABELS,
+  REFRIGERANT_OPTIONS,
+} from '../src/data/blocks';
 import { ALL_CARDS } from '../src/data/cards';
 import { ERROR_CODES } from '../src/data/errorCodes';
 import { DEFAULT_SERVICES } from '../src/data/defaultServices';
+import { BUNDLED_MODELS } from '../src/data/models';
 import { TRIAGE_NODES } from '../src/data/triageTree';
 import { DIAGRAM_ANCHORS } from '../src/components/diagrams/TechnicalDiagram';
 import {
@@ -140,6 +147,30 @@ async function main() {
     }
   }
 
+  // 2b. Equipment models database
+  assert(BUNDLED_MODELS.length >= 60, `Expected >=60 bundled models, got ${BUNDLED_MODELS.length}`);
+  const modelIds = new Set<string>();
+  const modelCodes = new Set<string>();
+  const validBrands = new Set<string>(BRAND_OPTIONS);
+  const validBtus = new Set<string>(BTU_OPTIONS);
+  const validEq = new Set<string>(Object.keys(EQUIPMENT_LABELS));
+  const validRefs = new Set<string>(REFRIGERANT_OPTIONS);
+
+  for (const m of BUNDLED_MODELS) {
+    assert(!modelIds.has(m.id), `Duplicate model id: ${m.id}`);
+    modelIds.add(m.id);
+    assert(!modelCodes.has(m.modelCode), `Duplicate modelCode: ${m.modelCode}`);
+    modelCodes.add(m.modelCode);
+    assert(validBrands.has(m.brand), `Model ${m.modelCode} has unknown brand: ${m.brand}`);
+    assert(validBtus.has(m.btu), `Model ${m.modelCode} has unknown btu: ${m.btu}`);
+    assert(validEq.has(m.equipmentType), `Model ${m.modelCode} has unknown equipmentType: ${m.equipmentType}`);
+    assert(validRefs.has(m.refrigerant), `Model ${m.modelCode} has unknown refrigerant: ${m.refrigerant}`);
+    assert(
+      m.minPipeLengthM <= m.maxPipeLengthM,
+      `Model ${m.modelCode} has minPipeLengthM (${m.minPipeLengthM}) > maxPipeLengthM (${m.maxPipeLengthM})`
+    );
+  }
+
   // 3. HVAC math & Pix
   const ntc25 = calcNtcResistance('10k-type2', 25);
   assert(Math.abs(ntc25 - 10) < 0.05, `Expected NTC 10k@25C ~10k, got ${ntc25}`);
@@ -198,7 +229,7 @@ async function main() {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         collectFiles(full);
-      } else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) {
+      } else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx') || entry.name.endsWith('.json')) {
         scanTargets.push(full);
       }
     }
@@ -208,6 +239,7 @@ async function main() {
   scanTargets.push(
     path.join(rootDir, 'App.tsx'),
     path.join(rootDir, 'utils', 'hvacMath.ts'),
+    path.join(rootDir, 'utils', 'modelDecoder.ts'),
     path.join(rootDir, 'utils', 'storage.ts')
   );
 
@@ -280,7 +312,7 @@ async function main() {
   }
 
   console.log(
-    `VERIFIED OK: ${DIAGNOSTIC_BLOCKS.length} blocks, ${ALL_CARDS.length} cards (${branchCardCount} with branchPoint), ${ERROR_CODES.length} error codes (${notDefectCount} isNotADefect), ${DEFAULT_SERVICES.length} services, 0 PT-BR accent violations.`
+    `VERIFIED OK: ${DIAGNOSTIC_BLOCKS.length} blocks, ${ALL_CARDS.length} cards (${branchCardCount} with branchPoint), ${ERROR_CODES.length} error codes (${notDefectCount} isNotADefect), ${DEFAULT_SERVICES.length} services, ${BUNDLED_MODELS.length} models, 0 PT-BR accent violations.`
   );
 }
 

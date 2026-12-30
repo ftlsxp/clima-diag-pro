@@ -449,6 +449,13 @@ export const ReportStudio: React.FC<ReportStudioProps> = ({
                     placeholder="Local (ex: Suíte)"
                     className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
                   />
+                  <input
+                    type="text"
+                    value={unit.modelCode ?? ''}
+                    onChange={(e) => updateUnit(unit.id, { modelCode: e.target.value.toUpperCase() })}
+                    placeholder="Modelo (código)"
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
@@ -718,6 +725,7 @@ export const ReportStudio: React.FC<ReportStudioProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
                     <div className="text-sm font-extrabold text-[#0e2444]">
                       Equipamento {idx + 1}: {EQUIPMENT_LABELS[unit.equipmentType]} · {unit.brand} · {unit.btu} ({unit.refrigerant})
+                      {unit.modelCode ? ` · Modelo ${unit.modelCode}` : ''}
                     </div>
                     <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
                       {unit.location}
