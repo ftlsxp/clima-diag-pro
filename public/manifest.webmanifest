@@ -1,0 +1,32 @@
+{
+  "name": "ClimaDiag PRO — Bancada e Fichas HVAC",
+  "short_name": "ClimaDiag PRO",
+  "description": "Bancada interativa, 102 fichas técnicas, calculadoras NTC/SH/SC, códigos de erro e laudo com Pix offline-first.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#091426",
+  "theme_color": "#091426",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "./icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
